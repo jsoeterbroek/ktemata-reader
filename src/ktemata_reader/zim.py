@@ -49,14 +49,14 @@ class ZimReader:
 
 
 def filter_books(books: Iterable[Book], query: str) -> list[Book]:
-    """Filter displayed titles and archive filenames like the admin archive filter."""
+    """Filter displayed titles, authors, and archive filenames."""
     items = list(books)
     needle = query.strip().casefold()
     if not needle:
         return items
     return [
         book for book in items
-        if needle in book.title.casefold() or needle in book.path.name.casefold()
+        if needle in f"{book.title}\n{book.author}\n{book.path.name}".casefold()
     ]
 
 
@@ -64,12 +64,21 @@ def open_book(book: Book) -> ZimReader:
     return ZimReader(book)
 
 
-def _title(path: Path) -> str:
+def _metadata_text(archive: Archive, name: str) -> str:
     try:
-        value = Archive(str(path)).get_metadata("Title")
-        return value.decode("utf-8", errors="replace").strip() or path.stem
+        return archive.get_metadata(name).decode("utf-8", errors="replace").strip()
     except (KeyError, OSError, RuntimeError):
-        return path.stem
+        return ""
+
+
+def _book_metadata(path: Path) -> tuple[str, str]:
+    try:
+        archive = Archive(str(path))
+    except (OSError, RuntimeError):
+        return path.stem, ""
+    title = _metadata_text(archive, "Title") or path.stem
+    author = _metadata_text(archive, "Creator") or _metadata_text(archive, "Author")
+    return title, author
 
 
 def discover_books(paths: Iterable[str | Path]) -> list[Book]:
@@ -80,5 +89,8 @@ def discover_books(paths: Iterable[str | Path]) -> list[Book]:
             candidates.update(child.resolve() for child in path.glob("*.zim") if child.is_file())
         elif path.is_file() and path.suffix.lower() == ".zim":
             candidates.add(path.resolve())
-    books = [Book(path=path, title=_title(path)) for path in candidates]
-    return sorted(books, key=lambda book: (book.title.casefold(), str(book.path)))
+    books = []
+    for path in candidates:
+        title, author = _book_metadata(path)
+        books.append(Book(path=path, title=title, author=author))
+    return sorted(books, key=lambda book: (book.title.casefold(), book.author.casefold(), str(book.path)))

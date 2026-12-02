@@ -29,3 +29,8 @@ class Book:
 
     path: Path
     title: str
+    author: str = ""
+
+    @property
+    def display_title(self) -> str:
+        return f"{self.title}, {self.author}" if self.author else self.title

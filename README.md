@@ -5,7 +5,8 @@ A small, fullscreen, keyboard-only ZIM reader for Ktemata. It is an alternative 
 
 - Kivy GUI with no mouse or touch actions.
 - Up/Down selection and scrolling; Right opens; Left goes back.
-- Admin-style live archive filtering with `f`.
+- Archive titles with ZIM Creator/Author metadata, such as `Farewell to Arms, Ernest Hemingway`.
+- Admin-style live filtering by title, author, or filename with `f`.
 - Main-page and internal-link navigation without loading an archive-wide title index.
 - Text-focused HTML and plain-text article display.
 - Admin-interface dark and light palettes, persisted across launches.
@@ -20,8 +21,9 @@ A small, fullscreen, keyboard-only ZIM reader for Ktemata. It is an alternative 
 | Article | Scroll text | Show article links | Previous article or library |
 | Article links | Select a link | Open link | Return to article text |
 
-Press `f` in the library to focus **Filter archives**. Typing immediately filters archive titles and
-filenames using a trimmed, case-insensitive substring match, just like the admin archive filter.
+Press `f` in the library to focus **Filter archives**. Typing immediately filters archive titles,
+authors and filenames using a trimmed, case-insensitive substring match, just like the admin archive
+filter. For example, `Ernest` matches `Farewell to Arms, Ernest Hemingway`.
 Backspace edits the query; Left leaves the box while preserving the filter. The filter is retained
 when returning from an article. Theme, update, and quit remain ordinary keyboard-selectable rows.
 The article view is text-focused; images, media, JavaScript, and external links are not opened.

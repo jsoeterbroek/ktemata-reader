@@ -32,8 +32,10 @@ class FakeArchive:
         self.main_entry = FakeEntry(self.item)
 
     def get_metadata(self, name):
-        assert name == "Title"
-        return b"Offline library"
+        return {
+            "Title": b"Offline library",
+            "Creator": b"Ktemata project",
+        }[name]
 
     def get_entry_by_path(self, path):
         assert path == "A/Next"
@@ -75,4 +77,4 @@ def test_discovers_zim_files_and_uses_archive_title(tmp_path):
     (tmp_path / "ignored.txt").write_text("no")
     with patch("ktemata_reader.zim.Archive", FakeArchive):
         books = discover_books([tmp_path])
-    assert books == [Book(path=first.resolve(), title="Offline library")]
+    assert books == [Book(path=first.resolve(), title="Offline library", author="Ktemata project")]

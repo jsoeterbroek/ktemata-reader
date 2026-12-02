@@ -438,7 +438,7 @@ class ReaderApp(App):
         self._set_filter_visible(True)
         self.heading.text = "Library"
         books = self._visible_books()
-        labels = [book.title for book in books]
+        labels = [book.display_title for book in books]
         labels.extend((f"Theme: {self.theme}", "Check for updates", "Quit"))
         self._list_view(labels, self.library_index)
         self._set_filter_active(self.filter_active)
