@@ -24,11 +24,12 @@ from kivy.properties import ObjectProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.textinput import TextInput
 
 from . import __version__
 from .models import Article, Book
 from .update import Updater
-from .zim import ZimReader, discover_books, open_book
+from .zim import ZimReader, discover_books, filter_books, open_book
 
 DEFAULT_ZIM_PATH = "/srv/kiwix/zim"
 
@@ -89,6 +90,19 @@ class _ArrowScrollView(ScrollView):
         return True
 
 
+class _FilterInput(TextInput):
+    """Single-line filter which only accepts programmatic keyboard focus."""
+
+    def on_touch_down(self, touch) -> bool:
+        return True
+
+    def on_touch_move(self, touch) -> bool:
+        return True
+
+    def on_touch_up(self, touch) -> bool:
+        return True
+
+
 class _Row(Label):
     def __init__(self, text: str, palette: dict[str, str], **kwargs) -> None:
         super().__init__(
@@ -136,6 +150,7 @@ class ReaderApp(App):
 
         self.books: list[Book] = []
         self.screen = "library"
+        self.filter_active = False
         self.library_index = 0
         self.link_index = 0
         self.current_book: Book | None = None
@@ -185,6 +200,24 @@ class ReaderApp(App):
         self.heading.bind(width=lambda label, width: setattr(label, "text_size", (width, label.height)))
         self.root_layout.add_widget(self.heading)
 
+        self.filter_input = _FilterInput(
+            hint_text="Filter archives (f)",
+            multiline=False,
+            readonly=True,
+            size_hint_y=None,
+            height=54,
+            font_size="20sp",
+            padding=(16, 14),
+            background_normal="",
+            background_active="",
+            background_color=_rgba(self.palette["panel"]),
+            foreground_color=_rgba(self.palette["fg"]),
+            hint_text_color=_rgba(self.palette["muted"]),
+            cursor_color=_rgba(self.palette["accent-bright"]),
+        )
+        self.filter_input.bind(text=self._filter_changed)
+        self.root_layout.add_widget(self.filter_input)
+
         self.content = BoxLayout(orientation="vertical")
         self.root_layout.add_widget(self.content)
 
@@ -227,7 +260,50 @@ class ReaderApp(App):
         self._root_background.pos = self.root_layout.pos
         self._root_background.size = self.root_layout.size
 
-    def _on_key_down(self, _window, key, _scancode, _codepoint, _modifiers) -> bool:
+    def _visible_books(self) -> list[Book]:
+        return filter_books(self.books, self.filter_input.text)
+
+    def _filter_changed(self, _input, _value) -> None:
+        if self.screen != "library":
+            return
+        self.library_index = 0
+        self._render_library()
+
+    def _set_filter_active(self, active: bool) -> None:
+        self.filter_active = active
+        self.filter_input.readonly = not active
+        self.filter_input.focus = active
+        self._sync_filter_palette()
+        if self.screen == "library":
+            self.instructions.text = (
+                "Type  Filter     Up/Down  Select     Right  Open     Left  Done"
+                if active else
+                "Up/Down  Select     Right  Open or activate     F  Filter archives"
+            )
+
+    def _set_filter_visible(self, visible: bool) -> None:
+        if not visible:
+            self._set_filter_active(False)
+        self.filter_input.height = 54 if visible else 0
+        self.filter_input.opacity = 1 if visible else 0
+
+    def _sync_filter_palette(self) -> None:
+        self.filter_input.background_color = _rgba(
+            self.palette["panel2"] if self.filter_active else self.palette["panel"]
+        )
+        self.filter_input.foreground_color = _rgba(self.palette["fg"])
+        self.filter_input.hint_text_color = _rgba(self.palette["muted"])
+        self.filter_input.cursor_color = _rgba(self.palette["accent-bright"])
+
+    def _on_key_down(self, _window, key, _scancode, codepoint, _modifiers) -> bool:
+        if (
+            self.screen == "library"
+            and not self.filter_active
+            and isinstance(codepoint, str)
+            and codepoint.lower() == "f"
+        ):
+            self._set_filter_active(True)
+            return True
         return self.handle_key(key)
 
     def handle_key(self, key: int | str) -> bool:
@@ -245,23 +321,26 @@ class ReaderApp(App):
         return True
 
     def _library_key(self, key: int) -> None:
-        count = len(self.books) + 3
+        books = self._visible_books()
+        count = len(books) + 3
         if key in (_KEY_UP, _KEY_DOWN):
             delta = -1 if key == _KEY_UP else 1
             self.library_index = max(0, min(count - 1, self.library_index + delta))
             self._refresh_rows()
         elif key == _KEY_RIGHT:
-            if self.library_index < len(self.books):
-                self._open_book(self.books[self.library_index])
+            if self.library_index < len(books):
+                self._open_book(books[self.library_index])
             else:
-                action = self.library_index - len(self.books)
+                action = self.library_index - len(books)
                 if action == 0:
                     self._toggle_theme()
                 elif action == 1:
                     self._start_update()
                 else:
                     self.stop()
-        # Left intentionally has no effect in the library.
+        elif key == _KEY_LEFT and self.filter_active:
+            self._set_filter_active(False)
+        # Otherwise Left intentionally has no effect in the library.
 
     def _article_key(self, key: int) -> None:
         if key in (_KEY_UP, _KEY_DOWN):
@@ -356,16 +435,21 @@ class ReaderApp(App):
 
     def _render_library(self) -> None:
         self._clear_content()
+        self._set_filter_visible(True)
         self.heading.text = "Library"
-        labels = [book.title for book in self.books]
+        books = self._visible_books()
+        labels = [book.title for book in books]
         labels.extend((f"Theme: {self.theme}", "Check for updates", "Quit"))
         self._list_view(labels, self.library_index)
-        self.instructions.text = "Up/Down  Select     Right  Open or activate"
-        self.instructions.color = _rgba(self.palette["muted"])
-        self._set_status("")
+        self._set_filter_active(self.filter_active)
+        if self.filter_input.text.strip():
+            self._set_status(f"{len(books)} of {len(self.books)} archives match")
+        else:
+            self._set_status("")
 
     def _render_article(self) -> None:
         self._clear_content()
+        self._set_filter_visible(False)
         article = self.current_article
         if article is None:
             return
@@ -410,6 +494,7 @@ class ReaderApp(App):
 
     def _render_links(self) -> None:
         self._clear_content()
+        self._set_filter_visible(False)
         article = self.current_article
         if article is None:
             return
@@ -456,6 +541,7 @@ class ReaderApp(App):
         Window.clearcolor = _rgba(self.palette["bg"])
         self._root_color.rgba = _rgba(self.palette["bg"])
         self.heading.color = _rgba(self.palette["fg"])
+        self._sync_filter_palette()
         self._render_library()
         if save_error:
             self._show_error(save_error)

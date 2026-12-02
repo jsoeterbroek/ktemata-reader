@@ -48,6 +48,18 @@ class ZimReader:
         return Article(title=title, path=item.path, text=text, links=links)
 
 
+def filter_books(books: Iterable[Book], query: str) -> list[Book]:
+    """Filter displayed titles and archive filenames like the admin archive filter."""
+    items = list(books)
+    needle = query.strip().casefold()
+    if not needle:
+        return items
+    return [
+        book for book in items
+        if needle in book.title.casefold() or needle in book.path.name.casefold()
+    ]
+
+
 def open_book(book: Book) -> ZimReader:
     return ZimReader(book)
 
