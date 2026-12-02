@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ktemata-reader"
+dynamic = ["version"]
+description = "A keyboard-only, offline ZIM reader"
+readme = "README.md"
+license = "MIT"
+authors = [{name = "Joost Soeterbroek"}]
+requires-python = ">=3.10,<3.15"
+dependencies = [
+    "Kivy>=2.3,<3",
+    "libzim>=3.13,<4",
+]
+
+[project.urls]
+Repository = "https://github.com/jsoeterbroek/ktemata-reader"
+Releases = "https://github.com/jsoeterbroek/ktemata-reader/releases"
+
+[project.scripts]
+ktemata-reader = "ktemata_reader.__main__:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.dynamic]
+version = {attr = "ktemata_reader.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ktemata_reader*"]
