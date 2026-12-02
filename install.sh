@@ -8,11 +8,15 @@ readonly BIN_DIR="$HOME/.local/bin"
 readonly LAUNCHER="$BIN_DIR/ktemata-reader"
 readonly APPLICATIONS_DIR="$HOME/.local/share/applications"
 readonly DESKTOP_FILE="$APPLICATIONS_DIR/ktemata-reader.desktop"
+readonly USER_DESKTOP_FILE="$HOME/Desktop/ktemata-reader.desktop"
+readonly OLD_DESKTOP_FILE="$HOME/Desktop/ktemata-library.desktop"
 AUTOSTART=0
+ZIM_DIR=/srv/kiwix/zim
 
 usage() {
-    printf 'Usage: %s [--autostart]\n' "${0##*/}"
-    printf '  --autostart  Start Ktemata Reader when the desktop session starts\n'
+    printf 'Usage: %s [--autostart] [--zim-dir PATH]\n' "${0##*/}"
+    printf '  --autostart    Start Ktemata Reader when the desktop session starts\n'
+    printf '  --zim-dir PATH  Scan PATH for ZIM files (default: /srv/kiwix/zim)\n'
 }
 
 fail() {
@@ -24,6 +28,11 @@ while (($#)); do
     case "$1" in
         --autostart)
             AUTOSTART=1
+            ;;
+        --zim-dir)
+            (($# >= 2)) || fail '--zim-dir requires a path'
+            ZIM_DIR=$2
+            shift
             ;;
         -h|--help)
             usage
@@ -40,6 +49,7 @@ done
 [[ -n "${HOME:-}" ]] || fail 'HOME is not set'
 ((EUID != 0)) || fail 'run this installer as the desktop user, not as root'
 [[ -f "$PROJECT_DIR/pyproject.toml" ]] || fail "no packaged project found in $PROJECT_DIR"
+[[ "$ZIM_DIR" == /* ]] || fail '--zim-dir must be an absolute path'
 
 packages=()
 if ! command -v python3 >/dev/null 2>&1; then
@@ -63,7 +73,7 @@ python3 -c 'import ensurepip, venv' >/dev/null 2>&1 || \
 python3 -c 'import sys; raise SystemExit(not ((3, 10) <= sys.version_info[:2] < (3, 15)))' || \
     fail 'Python 3.10 through 3.14 is required'
 
-mkdir -p "$DATA_DIR" "$BIN_DIR" "$APPLICATIONS_DIR"
+mkdir -p "$DATA_DIR" "$BIN_DIR" "$APPLICATIONS_DIR" "$HOME/Desktop"
 if [[ ! -x "$VENV_DIR/bin/python" ]]; then
     python3 -m venv "$VENV_DIR"
 fi
@@ -76,18 +86,36 @@ exec "$VENV_DIR/bin/ktemata-reader" "\$@"
 EOF
 chmod 0755 "$LAUNCHER"
 
+desktop_exec_quote() {
+    local value=$1
+    value=${value//\\/\\\\}
+    value=${value//\"/\\\"}
+    value=${value//\`/\\\`}
+    value=${value//\$/\\\$}
+    printf '"%s"' "$value"
+}
+EXEC_COMMAND="$(desktop_exec_quote "$LAUNCHER") --zim $(desktop_exec_quote "$ZIM_DIR")"
+
 cat >"$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Ktemata Reader
 Comment=Keyboard-only offline ZIM reader
-Exec="$LAUNCHER"
+Exec=$EXEC_COMMAND
 TryExec=$LAUNCHER
 Terminal=false
 Categories=Education;Utility;
 Keywords=ZIM;Kiwix;Reader;
 EOF
 chmod 0644 "$DESKTOP_FILE"
+cp "$DESKTOP_FILE" "$USER_DESKTOP_FILE"
+chmod 0755 "$USER_DESKTOP_FILE"
+
+if [[ -f "$OLD_DESKTOP_FILE" ]] &&
+    grep -Fqx 'Name=Ktemata Library' "$OLD_DESKTOP_FILE" &&
+    grep -Eiq '^Exec=.*firefox.*8080' "$OLD_DESKTOP_FILE"; then
+    rm "$OLD_DESKTOP_FILE"
+fi
 
 if ((AUTOSTART)); then
     AUTOSTART_DIR="$HOME/.config/autostart"

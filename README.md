@@ -31,18 +31,27 @@ cd ktemata-reader
 ./install.sh
 ```
 
-The installer creates a user-owned environment and launcher:
+The installer creates a user-owned environment and launchers:
 
 ```text
 ~/.local/share/ktemata-reader/venv/
 ~/.local/bin/ktemata-reader
 ~/.local/share/applications/ktemata-reader.desktop
+~/Desktop/ktemata-reader.desktop
 ```
 
-To start automatically in the desktop session:
+The desktop icon is always installed and made executable. To start automatically in the desktop
+session as well:
 
 ```bash
 ./install.sh --autostart
+```
+
+By default, the installed launchers scan `/srv/kiwix/zim`. Use an absolute path with `--zim-dir`
+to select a different library directory:
+
+```bash
+./install.sh --zim-dir /path/to/library
 ```
 
 The script uses `sudo` only if operating-system prerequisites need installation. Do not run the
